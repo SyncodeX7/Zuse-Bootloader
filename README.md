@@ -107,7 +107,7 @@ Or using the build script:
 ./scripts/build.sh
 ```
 
-### Verified boot
+### Verified Boot
 
 Pass a SHA-256 digest as `KERNEL_HASH` and the loader pins it into the binary:
 
