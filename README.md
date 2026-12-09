@@ -1,6 +1,8 @@
-# My-UEFI-Bootloader
+# Zuse Bootloader
 
 A lightweight, standalone x86_64 UEFI boot manager written entirely in NASM assembly without external C runtime or toolchain dependencies.
+
+Named after Konrad Zuse, who built the Z3, the first programmable, fully automatic digital computer.
 
 It implements the [Boot Loader Specification](https://uapi-group.org/specifications/specs/boot_loader_specification/) directory hierarchy (standardized by `systemd-boot`), parsing `\loader\loader.conf` and `\loader\entries\*.conf` to render an interactive text menu and chain-load target UEFI binaries.
 

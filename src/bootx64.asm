@@ -1,5 +1,5 @@
 ; ============================================================================
-; My-UEFI-Bootloader - a small x86_64 UEFI boot manager written in NASM
+; Zuse Bootloader - a small x86_64 UEFI boot manager written in NASM
 ;
 ; Entry point: EFI_STATUS efi_main(EFI_HANDLE ImageHandle,
 ;                                  EFI_SYSTEM_TABLE *SystemTable)
@@ -62,7 +62,7 @@ file_info_guid:
     db 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b
 
 ; --- user interface strings -------------------------------------------------
-str_title:              wstr "My-UEFI-Bootloader 1.0"
+str_title:              wstr "Zuse Bootloader 1.0"
 str_subtitle:           wstr "UEFI boot menu"
 str_hints:              wstr "Up/Down: select    Enter: boot    Esc: firmware setup"
 str_more_above:         wstr "  ^ more entries above"

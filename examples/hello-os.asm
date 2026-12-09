@@ -16,7 +16,7 @@ align 8
 reloc_anchor: dq efi_main
 
 msg_hello:   wstr "Hello from the demo OS!"
-msg_body1:   wstr "This image was chain-loaded by My-UEFI-Bootloader."
+msg_body1:   wstr "This image was chain-loaded by Zuse Bootloader."
 msg_body2:   wstr "It is a real UEFI application, not a Linux kernel."
 msg_prompt:  wstr "Press any key to return to the boot menu..."
 msg_newline: dw 13, 10, 0

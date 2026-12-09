@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_DIR="${ROOT_DIR}/build"
 
-echo "==> Building My-UEFI-Bootloader..."
+echo "==> Building Zuse Bootloader..."
 mkdir -p "${BUILD_DIR}"
 
 nasm -f win64 -I "${ROOT_DIR}/src/" -o "${BUILD_DIR}/bootx64.o" "${ROOT_DIR}/src/bootx64.asm"
