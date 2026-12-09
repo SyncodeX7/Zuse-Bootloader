@@ -12,6 +12,7 @@ bits 64
 default rel
 
 %include "uefi.inc"
+%include "sha256.inc"
 
 ; ============================================================================
 ; read-only data
@@ -51,6 +52,15 @@ global_variable_guid:
 align 8
 os_indications_value: dq 1
 
+%ifdef KERNEL_HASH
+kernel_hash: db KERNEL_HASH, 0
+%endif
+
+file_info_guid:
+    dd 0x09576e92
+    dw 0x6d3f, 0x11d2
+    db 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b
+
 ; --- user interface strings -------------------------------------------------
 str_title:              wstr "My-UEFI-Bootloader 1.0"
 str_subtitle:           wstr "UEFI boot menu"
@@ -64,6 +74,7 @@ str_press_key:          wstr "Press any key to continue..."
 str_status:             wstr "  status "
 str_boot_failed:        wstr "Boot failed."
 str_boot_returned:      wstr "The selected image returned control to the bootloader."
+str_hash_bad:           wstr "Kernel image does not match the pinned hash. Refusing to boot."
 str_fw_reboot:          wstr "Rebooting to firmware setup..."
 str_init_failed:        wstr "Failed to initialise the UEFI protocols."
 str_empty:              dw 0
@@ -142,6 +153,11 @@ num_buf:                resb 64
 path_buf:               resb 1024
 dir_buf:                resb DIR_BUF_SIZE
 file_buf:               resb FILE_BUF_SIZE
+image_buf:              resq 1
+image_size:             resq 1
+info_size:              resq 1
+info_buf:               resb 1024
+hash_out:               resb 65
 entries:                resb MAX_ENTRIES * ENTRY_SIZE
 
 ; ============================================================================
@@ -1777,11 +1793,102 @@ build_device_path:
     xor eax, eax
     EFI_EPILOGUE
 
+%ifdef KERNEL_HASH
+verify_image:
+    EFI_PROLOGUE
+    mov [rbp-56], rcx
+    lea rcx, [rcx + ENTRY_EFI]
+    mov edx, 1
+    EFI_CALL open_file
+    test rax, rax
+    jz .missing
+    mov [rbp-64], rax
+
+    mov qword [rel info_size], 1024
+    mov rcx, rax
+    lea rdx, [rel file_info_guid]
+    lea r8, [rel info_size]
+    lea r9, [rel info_buf]
+    mov rax, [rbp-64]
+    EFI_CALL qword [rax + FP_GET_INFO]
+    test rax, rax
+    jnz .close
+
+    mov rax, [rel info_buf + FI_FILE_SIZE]
+    mov [rel image_size], rax
+    mov [rbp-80], rax
+    test rax, rax
+    jz .close
+
+    mov ecx, 2
+    mov rdx, [rbp-80]
+    lea r8, [rel image_buf]
+    mov rax, [rel bs]
+    EFI_CALL qword [rax + BS_ALLOCATE_POOL]
+    test rax, rax
+    jnz .close
+
+    mov rcx, [rbp-64]
+    mov rdx, [rel image_buf]
+    mov r8, [rbp-80]
+    EFI_CALL read_file
+    mov [rbp-72], rax
+    mov rcx, [rbp-64]
+    EFI_CALL close_file
+    mov rax, [rbp-72]
+    cmp rax, [rbp-80]
+    jne .free
+
+    mov rcx, [rel image_buf]
+    mov rdx, [rbp-80]
+    lea r8, [rel hash_out]
+    call sha256_hex
+
+    lea rsi, [rel hash_out]
+    lea rdi, [rel kernel_hash]
+    mov ecx, 64
+    repe cmpsb
+    jne .mismatch
+    xor eax, eax
+    EFI_EPILOGUE
+
+.mismatch:
+    mov ecx, ATTR_ERROR
+    EFI_CALL con_set_attr
+    lea rcx, [rel str_hash_bad]
+    EFI_CALL con_write_utf16
+    lea rcx, [rel str_newline]
+    EFI_CALL con_write_utf16
+    mov ecx, ATTR_NORMAL
+    EFI_CALL con_set_attr
+.free:
+    mov rcx, [rel image_buf]
+    mov rax, [rel bs]
+    EFI_CALL qword [rax + BS_FREE_POOL]
+    mov qword [rel image_buf], 0
+    mov rax, 0x800000000000001A
+    EFI_EPILOGUE
+
+.close:
+    mov rcx, [rbp-64]
+    EFI_CALL close_file
+.missing:
+    mov rax, 14
+    EFI_EPILOGUE
+%endif
+
 ; RCX = pointer to a boot entry.  Returns the EFI_STATUS of the chain-load.
 boot_entry:
     EFI_PROLOGUE
     mov [rbp-56], rcx
     mov [rel boot_entry_ptr], rcx
+
+%ifdef KERNEL_HASH
+    EFI_CALL verify_image
+    test rax, rax
+    jnz .rejected
+    mov rcx, [rbp-56]
+%endif
 
     ; make sure the target exists before building a device path
     lea rcx, [rcx + ENTRY_EFI]
@@ -1799,13 +1906,22 @@ boot_entry:
     jz .bad_path
     mov [rel boot_dp], rax
 
-    ; LoadImage(FALSE, image_handle, dp, NULL, 0, &child_handle)
+    ; LoadImage(FALSE, image_handle, dp, buffer, size, &child_handle)
     xor ecx, ecx
     mov rdx, [rel image_handle]
     mov r8, [rel boot_dp]
+%ifdef KERNEL_HASH
+    mov r9, [rel image_buf]
+%else
     xor r9d, r9d
+%endif
     sub rsp, 48
+%ifdef KERNEL_HASH
+    mov rax, [rel image_size]
+    mov [rsp + 32], rax
+%else
     mov qword [rsp + 32], 0
+%endif
     lea rax, [rel child_handle]
     mov [rsp + 40], rax
     mov rax, [rel bs]
@@ -1816,6 +1932,13 @@ boot_entry:
     mov rcx, [rel boot_dp]
     mov rax, [rel bs]
     EFI_CALL qword [rax + BS_FREE_POOL]
+
+%ifdef KERNEL_HASH
+    mov rcx, [rel image_buf]
+    mov rax, [rel bs]
+    EFI_CALL qword [rax + BS_FREE_POOL]
+    mov qword [rel image_buf], 0
+%endif
 
     mov rax, [rbp-64]
     test rax, rax
@@ -1859,6 +1982,11 @@ boot_entry:
 .return_status:
     mov rax, [rbp-64]
     EFI_EPILOGUE
+%ifdef KERNEL_HASH
+.rejected:
+    mov [rbp-64], rax
+    jmp .return_status
+%endif
 .not_found:
     mov rax, 14                         ; EFI_NOT_FOUND
     EFI_EPILOGUE

@@ -59,6 +59,7 @@
 
 ; --- EFI_FILE_INFO ----------------------------------------------------------
 %define FI_SIZE               0x00
+%define FI_FILE_SIZE          0x08
 %define FI_ATTRIBUTE          0x48
 %define FI_FILENAME           0x50
 %define EFI_FILE_DIRECTORY    0x10

@@ -14,6 +14,7 @@ It implements the [Boot Loader Specification](https://uapi-group.org/specificati
   - Entry configuration: `\loader\entries\*.conf` (`title`, `efi`, `options`).
 - **Chain-Loading via Standard Device Paths**: Constructs UEFI File Device Paths (`MEDIA_DEVICE_PATH` / `MEDIA_FILEPATH_DP`) anchored to the partition's device handle, allowing seamless execution through `LoadImage()` and `StartImage()`.
 - **Kernel / Loader Parameter Forwarding**: Forwards the entry `options` command line string to loaded child images via the `EFI_LOADED_IMAGE_PROTOCOL.LoadOptions` interface.
+- **Optional Pinned-Hash Verification**: Built with `KERNEL_HASH=<sha256>`, the loader hashes the image itself and only hands those exact bytes to `LoadImage()`. A modified kernel is refused with `EFI_SECURITY_VIOLATION` instead of being started.
 - **Interactive Console Menu**:
   - Arrow keys (`Up` / `Down`) with automatic wraparound.
   - Page navigation (`Page Up` / `Page Down`).
@@ -103,6 +104,23 @@ Or using the build script:
 ```bash
 ./scripts/build.sh
 ```
+
+### Verified boot
+
+Pass a SHA-256 digest as `KERNEL_HASH` and the loader pins it into the binary:
+
+```bash
+make KERNEL_HASH=$(sha256sum my-kernel.efi | cut -d' ' -f1)
+```
+
+At boot the loader reads the target file, hashes those bytes, compares them with
+the pinned digest, and only then calls `LoadImage()` with that same buffer. A
+mismatch prints `Refusing to boot.` and returns `EFI_SECURITY_VIOLATION`. Build
+without the variable to keep the generic chain-load behaviour.
+
+The hash covers the image file, not the loader or the firmware, so it stops a
+swapped or corrupted kernel on the ESP. It is a single link in the chain, not a
+replacement for a firmware that measures and attests what it starts.
 
 ---
 

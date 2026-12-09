@@ -15,6 +15,11 @@ CONF_DIR  ?= loader
 SCRIPTS   ?= scripts
 
 NASMFLAGS ?= -f win64 -I $(SRC_DIR)/
+
+ifneq ($(KERNEL_HASH),)
+NASMFLAGS += -DKERNEL_HASH='"$(KERNEL_HASH)"'
+endif
+
 LDFLAGS   ?= /nologo /entry:efi_main /subsystem:efi_application /nodefaultlib
 
 TARGET_LOADER := $(BUILD_DIR)/BOOTX64.EFI
@@ -28,7 +33,7 @@ all: $(TARGET_LOADER) $(TARGET_DEMO)
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
 
-$(BUILD_DIR)/bootx64.o: $(SRC_DIR)/bootx64.asm $(SRC_DIR)/uefi.inc | $(BUILD_DIR)
+$(BUILD_DIR)/bootx64.o: $(SRC_DIR)/bootx64.asm $(SRC_DIR)/uefi.inc $(SRC_DIR)/sha256.inc | $(BUILD_DIR)
 	$(NASM) $(NASMFLAGS) -o $@ $<
 
 $(TARGET_LOADER): $(BUILD_DIR)/bootx64.o
