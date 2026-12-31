@@ -14,13 +14,10 @@ default rel
 %include "uefi.inc"
 %include "sha256.inc"
 
-; ============================================================================
-; read-only data
-; ============================================================================
 section .data
 
 align 8
-; A single absolute pointer forces the linker to emit a .reloc section.  The
+; a single absolute pointer forces the linker to emit a .reloc section.  The
 ; firmware may load the image at an arbitrary address and needs relocations.
 image_reloc_anchor: dq efi_main
 
@@ -61,7 +58,7 @@ file_info_guid:
     dw 0x6d3f, 0x11d2
     db 0x8e, 0x39, 0x00, 0xa0, 0xc9, 0x69, 0x72, 0x3b
 
-; --- user interface strings -------------------------------------------------
+; stuff for the user to read
 str_title:              wstr "Zuse Bootloader 1.0"
 str_subtitle:           wstr "UEFI boot menu"
 str_hints:              wstr "Up/Down: select    Enter: boot    Esc: firmware setup"
@@ -84,17 +81,15 @@ str_separator:
     times 78 dw '-'
     dw 0
 
-; --- file system paths ------------------------------------------------------
+; paths
 path_loader_conf:       wstr "\loader\loader.conf"
 path_entries_dir:       wstr "\loader\entries"
 path_entries_prefix:    wstr "\loader\entries\"
 
-; --- EFI variable name ------------------------------------------------------
+; efi variables
 var_os_indications:     wstr "OsIndications"
 
-; ============================================================================
-; uninitialised data
-; ============================================================================
+; uninitialised stuff
 section .bss
 
 alignb 16
@@ -160,15 +155,11 @@ info_buf:               resb 1024
 hash_out:               resb 65
 entries:                resb MAX_ENTRIES * ENTRY_SIZE
 
-; ============================================================================
 ; code
-; ============================================================================
 section .text
 global efi_main
 
-; ----------------------------------------------------------------------------
-; EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable)
-; ----------------------------------------------------------------------------
+; EFI_STATUS efi_main
 efi_main:
     EFI_PROLOGUE
     mov [rel image_handle], rcx
@@ -197,7 +188,7 @@ efi_main:
     mov rax, [rel bs]
     EFI_CALL qword [rax + BS_SET_WATCHDOG_TIMER]
 
-    ; 80x25 text mode, no cursor, clean screen
+    ; 80x25 text mode
     xor ecx, ecx
     EFI_CALL con_set_mode
     xor ecx, ecx
@@ -205,7 +196,7 @@ efi_main:
     mov ecx, ATTR_NORMAL
     EFI_CALL con_set_attr
     EFI_CALL con_clear
-    ; --- locate our own loaded image, partition and root directory ---------
+    ; locate the loaded image and stuff
     mov rcx, [rel image_handle]
     lea rdx, [rel loaded_image_guid]
     lea r8,  [rel loaded_image_ptr]
@@ -239,7 +230,7 @@ efi_main:
     test rax, rax
     jnz .init_failed
 
-    ; --- read configuration and enumerate entries --------------------------
+    ; read conf and enum the entries
     EFI_CALL load_config
     EFI_CALL scan_entries
     cmp qword [rel entries_count], 0
@@ -295,9 +286,7 @@ efi_main:
     mov rax, [rel last_status]
     EFI_EPILOGUE
 
-; ============================================================================
-; console helpers
-; ============================================================================
+; console helpers (basically just utf shit)
 
 ; RCX = UTF-16 string
 con_write_utf16:
@@ -447,9 +436,7 @@ print_hex64:
     EFI_CALL con_write_ascii
     EFI_EPILOGUE
 
-; ============================================================================
 ; keyboard / timer
-; ============================================================================
 
 ; RCX = EFI_INPUT_KEY buffer.  Returns EAX=1 when a key was read.
 read_key:
@@ -488,9 +475,7 @@ wait_key:
 .done:
     EFI_EPILOGUE
 
-; ============================================================================
 ; error reporting
-; ============================================================================
 
 ; RCX = UTF-16 message, RDX = EFI_STATUS
 print_error:
@@ -543,9 +528,7 @@ print_boot_error:
     EFI_CALL wait_key
     EFI_EPILOGUE
 
-; ============================================================================
 ; UTF-16 string helpers
-; ============================================================================
 
 ; RCX = string.  Returns length in RAX (characters, no NUL).
 utf16_len:
@@ -689,9 +672,8 @@ copy_value:
     mov word [rdi], 0
     EFI_EPILOGUE
 
-; ============================================================================
-; file system helpers
-; ============================================================================
+
+; file system helpers help me :( )
 
 ; RCX = UTF-16 path, EDX = open mode.  Returns file handle or 0.
 open_file:
@@ -738,10 +720,7 @@ read_file:
     mov rax, -1
     EFI_EPILOGUE
 
-; ============================================================================
 ; configuration parsing
-; ============================================================================
-
 ; Read \loader\loader.conf and apply "default" / "timeout".
 load_config:
     EFI_PROLOGUE
@@ -939,7 +918,7 @@ parse_loader_conf:
 .done:
     EFI_EPILOGUE
 
-; Enumerate \loader\entries\*.conf and parse each file.
+; enum \loader\entries\*.conf and parse each file.
 scan_entries:
     EFI_PROLOGUE
     lea rcx, [rel path_entries_dir]
@@ -1104,7 +1083,7 @@ parse_entry:
     mov rax, r8
     sub rax, rsi
 
-    ; --- title -------------------------------------------------------------
+   ; title
     cmp rax, 5
     jb .try_efi
     cmp byte [rsi], 't'
@@ -1147,7 +1126,7 @@ parse_entry:
     EFI_CALL copy_value
     jmp .next_line
 
-    ; --- efi ---------------------------------------------------------------
+    ; efi
 .try_efi:
     mov rax, [rbp-96]
     sub rax, rsi
@@ -1189,7 +1168,7 @@ parse_entry:
     EFI_CALL copy_value
     jmp .next_line
 
-    ; --- options -----------------------------------------------------------
+    ; options
 .try_options:
     mov rax, [rbp-96]
     sub rax, rsi
@@ -1346,9 +1325,7 @@ select_default:
     mov [rel default_index], rax
     EFI_EPILOGUE
 
-; ============================================================================
 ; menu
-; ============================================================================
 
 ; Draw the countdown line from timeout_ticks.
 draw_countdown:
@@ -1654,8 +1631,7 @@ handle_key:
     mov eax, 1
     EFI_EPILOGUE
 
-; Run the interactive menu.  Returns the selected index in RAX.
-menu_loop:
+; Run the interactive menu. 
     EFI_PROLOGUE
     mov qword [rel timeout_active], 0
     mov rax, [rel timeout_sec]
@@ -1701,9 +1677,8 @@ menu_loop:
     mov rax, [rel selected]
     EFI_EPILOGUE
 
-; ============================================================================
-; chain-loading
-; ============================================================================
+
+; chain-loading basically
 
 ; RCX = destination, RDX = source, R8 = length
 copy_mem:
@@ -1792,6 +1767,8 @@ build_device_path:
 .fail:
     xor eax, eax
     EFI_EPILOGUE
+
+; I HAVE GIVEN UP. OPENCODE TAKES OVER FROM HERE
 
 %ifdef KERNEL_HASH
 verify_image:
