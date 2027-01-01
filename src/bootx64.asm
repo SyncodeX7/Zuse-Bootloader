@@ -1631,7 +1631,8 @@ handle_key:
     mov eax, 1
     EFI_EPILOGUE
 
-; Run the interactive menu. 
+; Run the interactive menu. Returns the selected index in RAX.
+menu_loop:
     EFI_PROLOGUE
     mov qword [rel timeout_active], 0
     mov rax, [rel timeout_sec]
